@@ -1,6 +1,5 @@
 import pickle
 import torch
-import sys
 import os
 
 def check_features():

@@ -1,6 +1,4 @@
-import os
 import torch
-import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import DataLoader
 from tqdm import tqdm
@@ -40,11 +38,9 @@ def train_epoch(model, loader, optimizer, device):
     return total_loss / len(loader)
 
 @torch.no_grad()
-def evaluate(model, loader, tokenizer, device):
+def evaluate(model, loader, device):
     model.eval()
     total_loss = 0
-    predictions = []
-    references = []
     
     for data, input_ids, attention_mask, labels in tqdm(loader, desc="Evaluating"):
         data = data.to(device)
@@ -65,8 +61,6 @@ def evaluate(model, loader, tokenizer, device):
         
         # For simplicity, we won't run full BLEU/BERTScore here in the loop to keep it fast,
         # but you ideally should.
-        pass
-        
     return total_loss / len(loader)
 
 def main():
@@ -108,7 +102,7 @@ def main():
     for epoch in range(args.epochs):
         print(f"Epoch {epoch+1}/{args.epochs}")
         train_loss = train_epoch(model, train_loader, optimizer, device)
-        val_loss = evaluate(model, val_loader, tokenizer, device)
+        val_loss = evaluate(model, val_loader, device)
         
         print(f"Train Loss: {train_loss:.4f} | Val Loss: {val_loss:.4f}")
         

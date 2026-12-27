@@ -23,7 +23,7 @@ def generate_captions(model, loader, tokenizer, device):
             # Generate
             # We use our simple generation loop or beam search if implemented
             # Here we use the simple generate method we added to model
-            generated_ids = model.generate(data, tokenizer, max_length=100, device=device)
+            generated_ids = model.generate(data, tokenizer, max_length=100)
             
             # Decode
             preds = tokenizer.batch_decode(generated_ids, skip_special_tokens=True)

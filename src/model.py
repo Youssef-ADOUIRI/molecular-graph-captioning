@@ -2,7 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch_geometric.nn import GINEConv, global_add_pool, global_mean_pool
-from transformers import GPT2LMHeadModel, GPT2Config
+from transformers import GPT2LMHeadModel
 
 class GNNEncoder(nn.Module):
     def __init__(self, hidden_dim, num_layers=3, drop_ratio=0.5):
@@ -99,11 +99,8 @@ class GraphCaptionModel(nn.Module):
         
         # Project Graph Embedding to Decoder Dimension
         self.graph_proj = nn.Linear(hidden_dim, self.decoder.config.n_embd)
-        
-        # Adapter / Prefix length
-        self.prefix_len = 1 # We project entire graph to 1 or k tokens
 
-    def forward(self, data, input_ids=None, attention_mask=None, labels=None):
+    def forward(self, data, input_ids, attention_mask=None, labels=None):
         # 1. Encode Graph
         # data is a PyG Batch object
         graph_emb = self.encoder(data.x, data.edge_index, data.edge_attr, data.batch) # [batch_size, hidden_dim]
@@ -113,37 +110,26 @@ class GraphCaptionModel(nn.Module):
         prefix_emb = prefix_emb.unsqueeze(1) # [batch_size, 1, n_embd]
         
         # 3. Prepare Decoder Inputs
-        if input_ids is not None:
-            # We are in training mode
-            # Get embeddings for input_ids
-            # inputs_embeds: [batch, seql_len, n_embd]
-            token_embeds = self.decoder.transformer.wte(input_ids)
-            
-            # Concatenate Prefix + Token Embeddings
-            inputs_embeds = torch.cat((prefix_emb, token_embeds), dim=1)
-            
-            # Extend Attention Mask (1 for prefix)
-            if attention_mask is not None:
-                prefix_mask = torch.ones((attention_mask.shape[0], 1), device=attention_mask.device)
-                attention_mask = torch.cat((prefix_mask, attention_mask), dim=1)
-            
-            # Labels should be shifted? 
-            # Hugging Face GPT2 calculates loss internally if labels are provided.
-            # We need to align labels. 
-            # If we prepend 1 token, the labels should also be shifted or ignored for that token.
-            # Usually we put -100 for the prefix.
-            if labels is not None:
-                prefix_labels = torch.full((labels.shape[0], 1), -100, device=labels.device)
-                labels = torch.cat((prefix_labels, labels), dim=1)
-
-            outputs = self.decoder(inputs_embeds=inputs_embeds, attention_mask=attention_mask, labels=labels)
-            return outputs
-        else:
-            # Inference mode logic (handled in generate)
-            pass
+        token_embeds = self.decoder.transformer.wte(input_ids)
+        inputs_embeds = torch.cat((prefix_emb, token_embeds), dim=1)
+        
+        if attention_mask is not None:
+            prefix_mask = torch.ones((attention_mask.shape[0], 1), device=attention_mask.device)
+            attention_mask = torch.cat((prefix_mask, attention_mask), dim=1)
+        
+        # Labels should be shifted? 
+        # Hugging Face GPT2 calculates loss internally if labels are provided.
+        # We need to align labels. 
+        # If we prepend 1 token, the labels should also be shifted or ignored for that token.
+        # Usually we put -100 for the prefix.
+        if labels is not None:
+            prefix_labels = torch.full((labels.shape[0], 1), -100, device=labels.device)
+            labels = torch.cat((prefix_labels, labels), dim=1)
+        
+        return self.decoder(inputs_embeds=inputs_embeds, attention_mask=attention_mask, labels=labels)
 
     @torch.no_grad()
-    def generate(self, data, tokenizer, max_length=50, num_beams=5, device='cpu'):
+    def generate(self, data, tokenizer, max_length=50):
         # 1. Encode
         graph_emb = self.encoder(data.x, data.edge_index, data.edge_attr, data.batch)
         prefix_emb = self.graph_proj(graph_emb).unsqueeze(1) # [batch, 1, n_embd]
@@ -164,7 +150,6 @@ class GraphCaptionModel(nn.Module):
         # but composing is safer.
         
         # Simple Loop Generation for transparency:
-        batch_size = prefix_emb.shape[0]
         cur_input_embeds = prefix_emb
         
         # Start tokens (if we want to prompt with BOS, but GPT2 has no BOS usually, just starts)
