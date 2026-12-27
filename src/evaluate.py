@@ -1,5 +1,5 @@
 import torch
-from torch_geometric.loader import DataLoader
+from torch.utils.data import DataLoader
 from transformers import GPT2Tokenizer
 from tqdm import tqdm
 import argparse
