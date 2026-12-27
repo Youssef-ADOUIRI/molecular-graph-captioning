@@ -60,11 +60,8 @@ def generate_captions(model, loader, tokenizer, device):
     return all_preds, all_refs
 
 def compute_metrics(preds, refs):
-    # BLEU-4
-    # refs for corpus_bleu needs to be list of list of refs: [[ref1a, ref1b], [ref2a]]
-    # Here we have 1 ref per sample.
-    refs_formatted = [[r] for r in refs]
-    bleu_score = corpus_bleu(refs_formatted, preds)
+    # NLTK iterates over its inputs, so raw strings would be scored per character.
+    bleu_score = corpus_bleu([[ref.split()] for ref in refs], [pred.split() for pred in preds])
     print(f"BLEU-4: {bleu_score:.4f}")
     
     # BERTScore
