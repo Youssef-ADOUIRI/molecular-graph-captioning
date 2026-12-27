@@ -69,26 +69,20 @@ class MoleculeDataset(Dataset):
     def __getitem__(self, idx):
         data = self.data_list[idx]
         
-        # Process Text
-        description = data.description
-        # Tokenize
-        # Add BOS/EOS if needed. GPT2 doesn't use BOS/EOS by default for causal LM but we want EOS.
-        # We'll rely on tokenizer.
-        encoding = self.tokenizer(
-            description,
+        # Leave room for the EOS token, which the tokenizer does not add.
+        token_ids = self.tokenizer(
+            data.description,
             truncation=True,
-            padding='max_length',
-            max_length=self.max_length,
-            return_tensors='pt'
-        )
+            max_length=self.max_length - 1
+        )['input_ids']
+        token_ids.append(self.tokenizer.eos_token_id)
+        num_padding = self.max_length - len(token_ids)
         
-        input_ids = encoding['input_ids'].squeeze(0)
-        attention_mask = encoding['attention_mask'].squeeze(0)
+        input_ids = torch.tensor(token_ids + [self.tokenizer.pad_token_id] * num_padding)
+        attention_mask = torch.tensor([1] * len(token_ids) + [0] * num_padding)
         
-        # Create labels (same as input_ids)
-        # Mask pad tokens in labels with -100
-        labels = input_ids.clone()
-        labels[attention_mask == 0] = -100
+        # Pad and EOS share the same id, so padding is found through the mask.
+        labels = input_ids.masked_fill(attention_mask == 0, -100)
         
         # Process Graph Features Adjustment (if necessary)
         # e.g. formal_charge in col 3.
