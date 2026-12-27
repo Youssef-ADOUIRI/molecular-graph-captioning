@@ -1,46 +1,61 @@
 # Molecular Graph Captioning
 
-This project implements a Deep Learning solution for the ALTEGRAD Molecular Graph Captioning Challenge.
+Generates a text description of a molecule from its graph, for the ALTEGRAD Molecular Graph Captioning Challenge.
+
+## Architecture
+
+- A 3-layer GINE network encodes the graph from 9 atom features and 3 bond features.
+- The atom vectors are pooled (sum plus mean) into one vector per molecule.
+- A linear layer projects this vector to one GPT-2 embedding, which is placed before the caption as a prefix.
+- A pretrained GPT-2 style decoder (`distilgpt2` by default) is fine-tuned with the encoder and writes the caption with greedy decoding.
 
 ## Installation
-
-1.  Clone the repository (if you haven't already).
-2.  Install the required dependencies:
 
 ```bash
 pip install -r requirements_complete.txt
 ```
 
-> **Note:** If you encounter issues installing `rdkit`, try `pip install rdkit-pypi`.
+## Data
 
-## Usage
+The data files are not part of the repository. Put them in `data_baseline/data/`:
 
-### Training
+- `train_graphs.pkl`
+- `validation_graphs.pkl`
 
-To train the model, run the following command from the project root:
+Each file is a pickled list of PyTorch Geometric `Data` objects with `x`, `edge_index`, `edge_attr` and `description`. The features are category indices. Formal charge (column 3 of `x`) is stored as charge + 5.
+
+## Training
+
+Run from the project root:
 
 ```bash
 python -m src.train
 ```
 
-### Arguments
+This saves `model_checkpoint_epoch_<n>.pt` after every epoch.
 
-You can customize the training process with the following arguments:
+| Option | Default |
+| --- | --- |
+| `--data_path` | `data_baseline/data/train_graphs.pkl` |
+| `--val_path` | `data_baseline/data/validation_graphs.pkl` |
+| `--epochs` | `5` |
+| `--batch_size` | `32` |
+| `--lr` | `1e-4` |
+| `--device` | `cuda` if available, otherwise `cpu` |
+| `--decoder_model` | `distilgpt2` |
 
--   `--data_path`: Path to the training data (default: `data_baseline/data/train_graphs.pkl`)
--   `--val_path`: Path to the validation data (default: `data_baseline/data/validation_graphs.pkl`)
--   `--epochs`: Number of training epochs (default: `5`)
--   `--batch_size`: Batch size (default: `32`)
--   `--lr`: Learning rate (default: `1e-4`)
--   `--device`: Device to use (`cuda` or `cpu`) (default: auto-detect)
--   `--decoder_model`: Decoder model name (default: `distilgpt2`)
-
-**Example:**
+## Evaluation
 
 ```bash
-python -m src.train --epochs 10 --batch_size 16 --decoder_model gpt2
+python -m src.evaluate --checkpoint <path>
 ```
 
-## Data
+This captions the validation set, writes `evaluation_results.csv` and prints BLEU-4 and BERTScore F1. Use the same `--decoder_model` as for training.
 
-The data is expected to be in `data_baseline/data/`.
+Checkpoints trained before the end-of-text token was added to the captions never learned to stop. They must be retrained.
+
+## Tests
+
+```bash
+python -m unittest tests.test_captioning
+```
