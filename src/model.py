@@ -170,27 +170,18 @@ class GraphCaptionModel(nn.Module):
         # Start tokens (if we want to prompt with BOS, but GPT2 has no BOS usually, just starts)
         # We will assume the model generates from the graph embedding immediately.
         
-        generated_ids = []
-        
-        # Initial step
         outputs = self.decoder(inputs_embeds=cur_input_embeds)
-        next_token_logits = outputs.logits[:, -1, :]
-        next_token = torch.argmax(next_token_logits, dim=-1).unsqueeze(1)
-        generated_ids.append(next_token)
+        next_token = outputs.logits[:, -1, :].argmax(dim=-1, keepdim=True)
+        finished = next_token == tokenizer.eos_token_id
+        generated_ids = [next_token]
         
-        cur_input_ids = next_token
-        
-        # Subsequent steps
         for _ in range(max_length - 1):
-            outputs = self.decoder(input_ids=cur_input_ids, past_key_values=outputs.past_key_values)
-            next_token_logits = outputs.logits[:, -1, :]
-            next_token = torch.argmax(next_token_logits, dim=-1).unsqueeze(1)
-            generated_ids.append(next_token)
-            cur_input_ids = next_token
-            
-            # Simple greedy stopping if EOS
-            # (Handling batch stopping properly requires more code, simplifed here)
-            if tokenizer.eos_token_id and (next_token == tokenizer.eos_token_id).all():
+            if finished.all():
                 break
-                
+            outputs = self.decoder(input_ids=next_token, past_key_values=outputs.past_key_values)
+            next_token = outputs.logits[:, -1, :].argmax(dim=-1, keepdim=True)
+            next_token = next_token.masked_fill(finished, tokenizer.eos_token_id)
+            finished = finished | (next_token == tokenizer.eos_token_id)
+            generated_ids.append(next_token)
+        
         return torch.cat(generated_ids, dim=1)
